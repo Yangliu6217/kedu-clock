@@ -1,0 +1,1187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b0d">
+  <meta name="description" content="在当前时间与倒计时之间自由切换的专注时钟。">
+  <title>刻度 · 时钟与倒计时</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23090b0d'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23d9ff43' stroke-width='4'/%3E%3Cpath d='M32 18v15l10 6' fill='none' stroke='%23f5f7f2' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f4f6ef;
+      --muted: #8f9691;
+      --dim: #59605c;
+      --surface: rgba(17, 20, 22, 0.84);
+      --surface-strong: #111416;
+      --line: rgba(255, 255, 255, 0.11);
+      --line-strong: rgba(255, 255, 255, 0.2);
+      --accent: #d9ff43;
+      --accent-soft: rgba(217, 255, 67, 0.12);
+      --blue: #79b8ff;
+      --danger: #ff7d67;
+      --radius-xl: 34px;
+      --progress: 0deg;
+      --day-progress: 0%;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { min-width: 320px; background: #090b0d; }
+
+    body {
+      min-height: 100svh;
+      margin: 0;
+      overflow-x: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(67, 103, 255, 0.12), transparent 30rem),
+        radial-gradient(circle at 88% 78%, rgba(217, 255, 67, 0.09), transparent 32rem),
+        #090b0d;
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+
+    button { -webkit-tap-highlight-color: transparent; }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .page {
+      position: relative;
+      isolation: isolate;
+      min-height: 100svh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 26px clamp(18px, 4vw, 56px) 22px;
+    }
+
+    .grid-field {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      opacity: 0.2;
+      background-image:
+        linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: linear-gradient(to bottom, black, transparent 82%);
+    }
+
+    .masthead,
+    .page-footer {
+      width: min(1180px, 100%);
+      margin-inline: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--ink);
+      font-size: 0.875rem;
+      font-weight: 720;
+      letter-spacing: 0.2em;
+    }
+
+    .brand-mark {
+      width: 25px;
+      height: 25px;
+      position: relative;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+    }
+
+    .brand-mark::before,
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      background: var(--accent);
+      border-radius: 10px;
+      transform-origin: 2px 10px;
+    }
+
+    .brand-mark::before { width: 2px; height: 8px; left: 11px; top: 4px; }
+    .brand-mark::after { width: 7px; height: 2px; left: 11px; top: 11px; transform: rotate(30deg); }
+
+    .local-label,
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.75rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    main {
+      width: 100%;
+      display: grid;
+      place-items: center;
+      padding: clamp(28px, 6vh, 72px) 0;
+    }
+
+    .instrument {
+      width: min(980px, 100%);
+      min-height: min(700px, 76vh);
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: clamp(18px, 3.4vw, 38px);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: linear-gradient(145deg, rgba(22, 26, 28, .96), rgba(12, 15, 17, .94));
+      box-shadow: 0 40px 100px rgba(0,0,0,.46), inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .instrument::after {
+      content: "";
+      position: absolute;
+      width: 420px;
+      height: 420px;
+      right: -230px;
+      top: -260px;
+      border: 1px solid rgba(217, 255, 67, .14);
+      border-radius: 50%;
+      box-shadow: 0 0 90px rgba(217, 255, 67, .06);
+      pointer-events: none;
+    }
+
+    .toolbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .mode-switch {
+      display: inline-grid;
+      grid-template-columns: repeat(2, 1fr);
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(0,0,0,.22);
+    }
+
+    .mode-button {
+      min-width: 94px;
+      min-height: 42px;
+      border: 0;
+      border-radius: 999px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 650;
+      transition: color .25s ease, background .25s ease, transform .2s ease;
+    }
+
+    .mode-button:hover { color: var(--ink); }
+    .mode-button:active { transform: scale(.97); }
+    .mode-button[aria-selected="true"] { color: #0b0d0e; background: var(--accent); }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      letter-spacing: .08em;
+    }
+
+    .theme-trigger {
+      border: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: .875rem;
+      cursor: pointer;
+    }
+    .theme-trigger:hover { color: var(--ink); background: rgba(255,255,255,.04); }
+    .theme-trigger[aria-pressed="true"] { color: var(--accent); }
+    .flip-display { display: none; }
+    .flip-theme .dial { width: 100%; aspect-ratio: auto; min-height: 390px; }
+    .flip-theme .dial::before, .flip-theme .dial-progress, .flip-theme .time { display: none; }
+    .flip-theme .flip-display {
+      --card-height: clamp(82px, 14vw, 154px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: clamp(6px, 2vw, 22px);
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    .flip-unit { flex: 0 1 205px; min-width: 0; }
+    .flip-card {
+      position: relative;
+      height: var(--card-height);
+      perspective: 650px;
+      color: #f0f1e9;
+      font-size: clamp(38px, 9vw, 98px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -.055em;
+      border-radius: 15px;
+      box-shadow: 0 14px 28px rgba(0,0,0,.4);
+    }
+    .flip-half {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      backface-visibility: hidden;
+      background: linear-gradient(#292e31, #202528);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .flip-top { top: 0; border-radius: 15px 15px 0 0; transform-origin: bottom; border-bottom-color: #090b0d; }
+    .flip-bottom { top: 50%; border-radius: 0 0 15px 15px; transform-origin: top; background: linear-gradient(#1b2023, #252a2d); }
+    .flip-half span { display: flex; align-items: center; justify-content: center; height: var(--card-height); width: 100%; }
+    .flip-bottom span { transform: translateY(-50%); }
+    .flip-leaf { z-index: 2; }
+    .flip-leaf.flip-top { animation: fold-away .24s ease-in forwards; }
+    .flip-leaf.flip-bottom { transform: rotateX(90deg); animation: unfold .3s .24s ease-out forwards; }
+    .flip-unit-label { margin-top: 16px; color: var(--muted); font-size: .75rem; letter-spacing: .2em; }
+    .flip-separator { align-self: flex-start; display: flex; align-items: center; height: var(--card-height); color: var(--accent); font-size: 2rem; opacity: .65; }
+    .flip-theme .eyebrow { margin-bottom: 32px; }
+    .flip-theme .time-subtitle { margin-top: 30px; }
+    @keyframes fold-away { to { transform: rotateX(-90deg); filter: brightness(.5); } }
+    @keyframes unfold { from { transform: rotateX(90deg); filter: brightness(.5); } to { transform: rotateX(0); filter: brightness(1); } }
+    @media (max-width: 680px) {
+      .flip-card { border-radius: 10px; }
+      .flip-top { border-radius: 10px 10px 0 0; }
+      .flip-bottom { border-radius: 0 0 10px 10px; }
+      .flip-theme .dial { min-height: 330px; }
+      .flip-separator { font-size: 1.2rem; }
+    }
+    @media (max-width: 410px) {
+      .toolbar { display: flex !important; align-items: center; gap: 6px; }
+      .mode-switch { width: auto !important; }
+      .toolbar-actions { position: relative !important; flex-shrink: 0; }
+      .mode-button { min-width: 68px; }
+    }
+
+    .toolbar-actions {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .timezone-trigger {
+      width: 22px;
+      height: 22px;
+      min-height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      color: var(--dim);
+      background: transparent;
+      cursor: pointer;
+      opacity: .34;
+      font-size: 0;
+      letter-spacing: .08em;
+      transition: color .2s ease, border-color .2s ease, background .2s ease, opacity .2s ease;
+    }
+
+    .timezone-trigger:hover,
+    .timezone-trigger[aria-expanded="true"] {
+      border-color: var(--line);
+      color: var(--muted);
+      background: rgba(255,255,255,.035);
+      opacity: 1;
+    }
+
+    .timezone-icon {
+      display: inline-grid;
+      place-items: center;
+      width: 11px;
+      height: 11px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      font-size: 0;
+      line-height: 1;
+    }
+
+    #timezone-short { display: none; }
+
+    .timezone-popover {
+      position: absolute;
+      top: calc(100% + 12px);
+      right: 0;
+      z-index: 20;
+      width: 252px;
+      padding: 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: 17px;
+      background: rgba(18, 22, 24, .98);
+      box-shadow: 0 22px 50px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .timezone-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--ink);
+      font-size: .8125rem;
+      font-weight: 700;
+    }
+
+    .timezone-close {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 8px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      font-size: 1.1rem;
+    }
+
+    .timezone-close:hover { color: var(--ink); background: rgba(255,255,255,.07); }
+
+    .timezone-help {
+      margin: 7px 0 12px;
+      color: var(--dim);
+      font-size: .6875rem;
+      line-height: 1.45;
+    }
+
+    .timezone-options { display: grid; gap: 4px; }
+
+    .timezone-option {
+      width: 100%;
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+      font-size: .75rem;
+      transition: color .2s ease, background .2s ease, border-color .2s ease;
+    }
+
+    .timezone-option:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+    .timezone-option[aria-checked="true"] { border-color: rgba(217,255,67,.25); color: var(--ink); background: var(--accent-soft); }
+    .timezone-option-name { font-weight: 650; }
+    .timezone-option-offset { color: var(--dim); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+    .timezone-option[aria-checked="true"] .timezone-option-offset { color: var(--accent); }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .display-zone {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 390px;
+      padding: 28px 0 18px;
+    }
+
+    .dial {
+      position: relative;
+      width: min(500px, 73vw);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+    }
+
+    .dial::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        radial-gradient(circle, transparent 68%, var(--surface-strong) 68.4% 71.3%, transparent 71.7%),
+        repeating-conic-gradient(from -0.5deg, rgba(255,255,255,.30) 0deg .55deg, transparent .55deg 6deg);
+      mask-image: radial-gradient(circle, transparent 0 73%, black 73.3% 75%, transparent 75.3%);
+      opacity: .74;
+    }
+
+    .dial-progress {
+      position: absolute;
+      inset: 9.1%;
+      border-radius: inherit;
+      background: conic-gradient(from -90deg, var(--accent) 0 var(--progress), rgba(255,255,255,.075) var(--progress) 360deg);
+      filter: drop-shadow(0 0 12px rgba(217,255,67,.17));
+      transition: background .25s linear;
+    }
+
+    .dial-progress::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border-radius: inherit;
+      background: radial-gradient(circle at 48% 35%, #171b1d, #0d1012 74%);
+      box-shadow: inset 0 0 50px rgba(0,0,0,.44);
+    }
+
+    .time-content {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      display: grid;
+      justify-items: center;
+      text-align: center;
+    }
+
+    .eyebrow {
+      min-height: 1.3em;
+      margin: 0 0 19px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 650;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    .time {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      width: 100%;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums lining-nums;
+      font-size: clamp(3.15rem, 9vw, 7rem);
+      font-weight: 460;
+      letter-spacing: -.075em;
+      line-height: .9;
+      text-shadow: 0 0 45px rgba(255,255,255,.055);
+    }
+
+    .time .colon {
+      margin: 0 .035em;
+      color: var(--accent);
+      font-size: .78em;
+      font-weight: 400;
+      animation: breathe 2s ease-in-out infinite;
+    }
+
+    .time-subtitle {
+      min-height: 1.5em;
+      margin: 22px 0 0;
+      color: #bac0bc;
+      font-size: clamp(.875rem, 2vw, 1rem);
+      letter-spacing: .06em;
+    }
+
+    .utility-area {
+      position: relative;
+      z-index: 2;
+      min-height: 118px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+
+    .clock-utility {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+      gap: 28px;
+      min-height: 74px;
+    }
+
+    .day-meta { display: grid; gap: 12px; }
+    .day-copy { display: flex; justify-content: space-between; gap: 20px; color: var(--muted); font-size: .8125rem; }
+    .day-copy strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .day-track {
+      width: 100%;
+      height: 4px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255,255,255,.075);
+    }
+
+    .day-track::before {
+      content: "";
+      display: block;
+      width: var(--day-progress);
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--accent));
+      transition: width .8s linear;
+    }
+
+    .zone-info { text-align: right; }
+    .zone-info strong { display: block; margin-bottom: 6px; font-size: .875rem; font-weight: 650; }
+    .zone-info span { color: var(--muted); font-size: .75rem; }
+
+    .timer-utility { display: grid; gap: 18px; }
+
+    .preset-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preset {
+      min-height: 38px;
+      padding: 0 15px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(255,255,255,.025);
+      cursor: pointer;
+      font-size: .8125rem;
+      transition: border-color .2s ease, color .2s ease, background .2s ease;
+    }
+
+    .preset:hover { border-color: var(--line-strong); color: var(--ink); background: rgba(255,255,255,.055); }
+
+    .timer-editor {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr auto;
+      align-items: center;
+      gap: 9px;
+      width: min(620px, 100%);
+      margin: auto;
+    }
+
+    .input-group { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+
+    .timer-input {
+      width: 100%;
+      min-width: 0;
+      height: 48px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      color: var(--ink);
+      background: rgba(255,255,255,.035);
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      appearance: textfield;
+    }
+
+    .timer-input::-webkit-inner-spin-button { appearance: none; }
+    .input-group label { color: var(--muted); font-size: .75rem; }
+    .editor-colon { color: var(--dim); }
+
+    .primary-action,
+    .icon-action {
+      border: 0;
+      cursor: pointer;
+      transition: transform .2s ease, background .2s ease, color .2s ease;
+    }
+
+    .primary-action {
+      min-height: 48px;
+      padding: 0 24px;
+      border-radius: 15px;
+      color: #0b0d0e;
+      background: var(--accent);
+      font-size: .875rem;
+      font-weight: 750;
+    }
+
+    .primary-action:hover { background: #e3ff74; }
+    .primary-action:active, .icon-action:active { transform: scale(.97); }
+
+    .timer-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .icon-action {
+      min-width: 48px;
+      min-height: 48px;
+      display: inline-grid;
+      place-items: center;
+      padding: 0 20px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      color: var(--ink);
+      background: rgba(255,255,255,.04);
+      font-size: .875rem;
+      font-weight: 650;
+    }
+
+    .icon-action.primary { color: #0b0d0e; border-color: var(--accent); background: var(--accent); }
+    .icon-action:hover { border-color: var(--line-strong); background: rgba(255,255,255,.075); }
+    .icon-action.primary:hover { background: #e3ff74; }
+
+    [hidden] { display: none !important; }
+
+    .instrument.timer-complete .dial-progress { filter: drop-shadow(0 0 20px rgba(217,255,67,.5)); animation: finish-pulse 1.2s ease-in-out infinite; }
+    .instrument.timer-complete .eyebrow { color: var(--accent); }
+
+    .footer-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: .75rem;
+    }
+
+    kbd {
+      min-width: 26px;
+      min-height: 24px;
+      display: inline-grid;
+      place-items: center;
+      padding: 0 7px;
+      border: 1px solid var(--line);
+      border-bottom-color: var(--line-strong);
+      border-radius: 7px;
+      color: #c9ceca;
+      background: rgba(255,255,255,.035);
+      font: inherit;
+    }
+
+    @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .42; } }
+    @keyframes finish-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.018); } }
+
+    @media (max-width: 680px) {
+      .page { padding: 18px 14px; }
+      .local-label { display: none; }
+      main { padding: 22px 0; }
+      .instrument { min-height: 670px; padding: 16px; border-radius: 25px; }
+      .toolbar { align-items: flex-start; }
+      .mode-button { min-width: 78px; min-height: 40px; }
+      .status-chip { display: none; }
+      .toolbar-actions { gap: 2px; }
+      .display-zone { min-height: 355px; padding-top: 22px; }
+      .dial { width: min(430px, 88vw); }
+      .time { font-size: clamp(3rem, 16vw, 5rem); }
+      .clock-utility { grid-template-columns: 1fr; gap: 17px; }
+      .zone-info { display: flex; justify-content: space-between; text-align: left; }
+      .timer-editor { grid-template-columns: 1fr auto 1fr auto 1fr; gap: 5px; }
+      .timer-editor .primary-action { grid-column: 1 / -1; margin-top: 5px; }
+      .input-group { grid-template-columns: 1fr; gap: 5px; text-align: center; }
+      .editor-colon { transform: translateY(-9px); }
+      .page-footer { justify-content: center; }
+      .footer-note { display: none; }
+    }
+
+    @media (max-width: 410px) {
+      .status-chip { display: none; }
+      .mode-switch { width: 100%; }
+      .mode-button { width: 100%; }
+      .toolbar { display: block; }
+      .toolbar-actions { position: absolute; top: 0; right: 0; }
+      .dial { width: 91vw; }
+      .time { font-size: clamp(2.75rem, 15vw, 4rem); }
+      .eyebrow { margin-bottom: 15px; }
+      .time-subtitle { margin-top: 17px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="grid-field" aria-hidden="true"></div>
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>刻度</span></div>
+      <div class="local-label" id="header-zone">本地时间 · UTC+08:00</div>
+    </header>
+
+    <main>
+      <article class="instrument" id="instrument" aria-label="时钟与倒计时">
+        <div class="toolbar">
+          <div class="mode-switch" role="tablist" aria-label="选择计时模式">
+            <button class="mode-button" id="clock-tab" type="button" role="tab" aria-controls="main-panel" aria-selected="true">时钟</button>
+            <button class="mode-button" id="timer-tab" type="button" role="tab" aria-controls="main-panel" aria-selected="false">倒计时</button>
+          </div>
+          <div class="toolbar-actions">
+            <button class="theme-trigger" id="theme-trigger" type="button" aria-label="切换到翻页主题" aria-pressed="false">翻页</button>
+            <button class="timezone-trigger" id="timezone-trigger" type="button" aria-label="更换显示时区" aria-haspopup="true" aria-expanded="false" title="更换显示时区"><span class="timezone-icon" aria-hidden="true">◌</span><span id="timezone-short">UTC+08</span></button>
+            <div class="timezone-popover" id="timezone-popover" role="dialog" aria-label="选择显示时区" hidden>
+              <div class="timezone-popover-head"><span>显示时区</span><button class="timezone-close" id="timezone-close" type="button" aria-label="关闭时区选择">×</button></div>
+              <p class="timezone-help">只影响主时钟显示，不会改变倒计时长度。</p>
+              <div class="timezone-options" id="timezone-options" role="radiogroup" aria-label="时区选项">
+                <button class="timezone-option" type="button" role="radio" data-zone="local" data-label="跟随系统" aria-checked="false"><span class="timezone-option-name">跟随系统</span><span class="timezone-option-offset">自动</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="Asia/Shanghai" data-label="上海" aria-checked="false"><span class="timezone-option-name">上海</span><span class="timezone-option-offset">UTC+08</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="Asia/Tokyo" data-label="东京" aria-checked="false"><span class="timezone-option-name">东京</span><span class="timezone-option-offset">UTC+09</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="Europe/London" data-label="伦敦" aria-checked="false"><span class="timezone-option-name">伦敦</span><span class="timezone-option-offset">UTC+00</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="America/New_York" data-label="纽约" aria-checked="false"><span class="timezone-option-name">纽约</span><span class="timezone-option-offset">UTC-05</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="America/Los_Angeles" data-label="洛杉矶" aria-checked="false"><span class="timezone-option-name">洛杉矶</span><span class="timezone-option-offset">UTC-08</span></button>
+                <button class="timezone-option" type="button" role="radio" data-zone="UTC" data-label="UTC" aria-checked="false"><span class="timezone-option-name">UTC</span><span class="timezone-option-offset">UTC+00</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section class="display-zone" id="main-panel" role="tabpanel" aria-labelledby="clock-tab">
+          <div class="dial">
+            <div class="dial-progress" aria-hidden="true"></div>
+            <div class="time-content">
+              <p class="eyebrow" id="display-label">当前时间</p>
+              <div class="time" id="time-display" aria-live="off" aria-label="当前时间">
+                <span id="hours">00</span><span class="colon">:</span><span id="minutes">00</span><span class="colon">:</span><span id="seconds">00</span>
+              </div>
+              <div class="flip-display" id="flip-display" aria-hidden="true"></div>
+              <p class="time-subtitle" id="time-subtitle">正在读取本地时间</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="utility-area">
+          <div class="clock-utility" id="clock-utility">
+            <div class="day-meta">
+              <div class="day-copy"><span>今日进度</span><strong id="day-percent">0.0%</strong></div>
+              <div class="day-track" aria-hidden="true"></div>
+            </div>
+            <div class="zone-info"><strong id="zone-name">Asia/Shanghai</strong><span id="zone-offset">UTC+08:00</span></div>
+          </div>
+
+          <div class="timer-utility" id="timer-utility" hidden>
+            <div class="preset-row" id="preset-row" aria-label="快捷时长">
+              <button class="preset" type="button" data-minutes="5">5 分钟</button>
+              <button class="preset" type="button" data-minutes="10">10 分钟</button>
+              <button class="preset" type="button" data-minutes="25">专注 25</button>
+              <button class="preset" type="button" data-minutes="60">1 小时</button>
+            </div>
+            <form class="timer-editor" id="timer-editor">
+              <div class="input-group"><input class="timer-input" id="input-hours" type="number" min="0" max="99" value="00" inputmode="numeric" aria-label="小时"><label for="input-hours">小时</label></div>
+              <span class="editor-colon" aria-hidden="true">:</span>
+              <div class="input-group"><input class="timer-input" id="input-minutes" type="number" min="0" max="59" value="25" inputmode="numeric" aria-label="分钟"><label for="input-minutes">分钟</label></div>
+              <span class="editor-colon" aria-hidden="true">:</span>
+              <div class="input-group"><input class="timer-input" id="input-seconds" type="number" min="0" max="59" value="00" inputmode="numeric" aria-label="秒"><label for="input-seconds">秒</label></div>
+              <button class="primary-action" id="start-button" type="submit">开始倒计时</button>
+            </form>
+            <div class="timer-controls" id="timer-controls" hidden>
+              <button class="icon-action primary" id="pause-button" type="button">暂停</button>
+              <button class="icon-action" id="reset-button" type="button">重置</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <footer class="page-footer">
+      <span class="footer-note">让每一秒清晰可见</span>
+      <span class="footer-key"><kbd>空格</kbd><span>暂停 / 继续</span></span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (selector) => document.querySelector(selector);
+      const pad = (value) => String(Math.max(0, Math.floor(value))).padStart(2, '0');
+      const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
+
+      const els = {
+        instrument: $('#instrument'), clockTab: $('#clock-tab'), timerTab: $('#timer-tab'),
+        mainPanel: $('#main-panel'), clockUtility: $('#clock-utility'),
+        timerUtility: $('#timer-utility'), status: $('#status-text'), label: $('#display-label'),
+        hours: $('#hours'), minutes: $('#minutes'), seconds: $('#seconds'), subtitle: $('#time-subtitle'),
+        dayPercent: $('#day-percent'), zoneName: $('#zone-name'), zoneOffset: $('#zone-offset'),
+        headerZone: $('#header-zone'), editor: $('#timer-editor'), controls: $('#timer-controls'),
+        presetRow: $('#preset-row'), inputHours: $('#input-hours'), inputMinutes: $('#input-minutes'),
+        inputSeconds: $('#input-seconds'), pause: $('#pause-button'), reset: $('#reset-button'),
+        timezoneTrigger: $('#timezone-trigger'), timezonePopover: $('#timezone-popover'), timezoneClose: $('#timezone-close'),
+        timezoneOptions: $('#timezone-options'), timezoneShort: $('#timezone-short')
+      };
+
+      let mode = 'clock';
+      let theme = 'dial';
+      const flipDisplay = $('#flip-display');
+      const themeTrigger = $('#theme-trigger');
+      const flipUnits = ['小时', '分钟', '秒'].map((label, index) => {
+        if (index) {
+          const separator = document.createElement('span');
+          separator.className = 'flip-separator';
+          separator.textContent = ':';
+          flipDisplay.append(separator);
+        }
+        const unit = document.createElement('div');
+        unit.className = 'flip-unit';
+        unit.innerHTML = '<div class="flip-card"><div class="flip-half flip-top"><span>00</span></div><div class="flip-half flip-bottom"><span>00</span></div></div><div class="flip-unit-label">' + label + '</div>';
+        flipDisplay.append(unit);
+        return { card: unit.firstElementChild, value: null, timeout: null };
+      });
+
+      function updateDigits(hours, minutes, seconds) {
+        [hours, minutes, seconds].forEach((value, index) => {
+          [els.hours, els.minutes, els.seconds][index].textContent = value;
+          const unit = flipUnits[index];
+          if (unit.value === value) return;
+          clearTimeout(unit.timeout);
+          unit.card.querySelectorAll('.flip-leaf').forEach((leaf) => leaf.remove());
+          const previous = unit.value;
+          const top = unit.card.querySelector('.flip-top span');
+          const bottom = unit.card.querySelector('.flip-bottom span');
+          top.textContent = value;
+          bottom.textContent = value;
+          unit.value = value;
+          if (previous === null || theme !== 'flip' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          bottom.textContent = previous;
+          [['flip-top', previous], ['flip-bottom', value]].forEach(([half, text]) => {
+            const leaf = document.createElement('div');
+            leaf.className = 'flip-half flip-leaf ' + half;
+            const number = document.createElement('span');
+            number.textContent = text;
+            leaf.append(number);
+            unit.card.append(leaf);
+          });
+          unit.timeout = setTimeout(() => {
+            bottom.textContent = value;
+            unit.card.querySelectorAll('.flip-leaf').forEach((leaf) => leaf.remove());
+          }, 550);
+        });
+      }
+
+      function selectTheme(next) {
+        theme = next === 'flip' ? 'flip' : 'dial';
+        els.instrument.classList.toggle('flip-theme', theme === 'flip');
+        themeTrigger.textContent = theme === 'flip' ? '圆盘' : '翻页';
+        themeTrigger.setAttribute('aria-pressed', String(theme === 'flip'));
+        themeTrigger.setAttribute('aria-label', theme === 'flip' ? '切换到圆盘主题' : '切换到翻页主题');
+        try { localStorage.setItem('chrono-theme', theme); } catch {}
+      }
+      themeTrigger.addEventListener('click', () => selectTheme(theme === 'dial' ? 'flip' : 'dial'));
+      try { selectTheme(localStorage.getItem('chrono-theme')); } catch { selectTheme('dial'); }
+      const timezoneChoices = ['local', 'Asia/Shanghai', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
+      let selectedZone = 'local';
+      const timer = { duration: 1500, remaining: 1500, endAt: 0, running: false, complete: false };
+
+      function localZoneName() {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || '本地时区';
+      }
+
+      function effectiveZone() {
+        return selectedZone === 'local' ? localZoneName() : selectedZone;
+      }
+
+      function formatOffset(date, timeZone = effectiveZone()) {
+        try {
+          const part = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset', hour: '2-digit' })
+            .formatToParts(date).find((item) => item.type === 'timeZoneName');
+          return (part?.value || 'GMT').replace(/^GMT/, 'UTC');
+        } catch {
+          return 'UTC';
+        }
+      }
+
+      function compactOffset(offset) {
+        return offset.replace(':00', '');
+      }
+
+      function setStatus(text) {
+        if (els.status) els.status.textContent = text;
+      }
+
+      function setDigits(totalSeconds) {
+        const safe = Math.max(0, Math.ceil(totalSeconds));
+        updateDigits(pad(safe / 3600), pad((safe % 3600) / 60), pad(safe % 60));
+      }
+
+      function updateClock() {
+        const now = new Date();
+        const zone = effectiveZone();
+        const timeParts = new Intl.DateTimeFormat('zh-CN', {
+          timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+        }).formatToParts(now);
+        const values = Object.fromEntries(timeParts.filter((item) => item.type !== 'literal').map((item) => [item.type, item.value]));
+        updateDigits(values.hour || '00', values.minute || '00', values.second || '00');
+        els.subtitle.textContent = new Intl.DateTimeFormat('zh-CN', {
+          timeZone: zone, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
+        }).format(now);
+
+        const secondsToday = Number(values.hour || 0) * 3600 + Number(values.minute || 0) * 60 + Number(values.second || 0);
+        const dayRatio = secondsToday / 86400;
+        document.documentElement.style.setProperty('--progress', `${Number(values.second || 0) * 6}deg`);
+        document.documentElement.style.setProperty('--day-progress', `${dayRatio * 100}%`);
+        els.dayPercent.textContent = `${(dayRatio * 100).toFixed(1)}%`;
+        const offset = formatOffset(now, zone);
+        els.zoneOffset.textContent = offset;
+        els.headerZone.textContent = `${selectedZone === 'local' ? '本地时间' : '显示时区'} · ${offset}`;
+        els.zoneName.textContent = selectedZone === 'local'
+          ? localZoneName()
+          : document.querySelector(`[data-zone="${selectedZone}"] .timezone-option-name`)?.textContent || selectedZone;
+        els.timezoneShort.textContent = compactOffset(offset);
+      }
+
+      function readEditor() {
+        const hours = clamp(els.inputHours.value, 0, 99);
+        const minutes = clamp(els.inputMinutes.value, 0, 59);
+        const seconds = clamp(els.inputSeconds.value, 0, 59);
+        els.inputHours.value = pad(hours);
+        els.inputMinutes.value = pad(minutes);
+        els.inputSeconds.value = pad(seconds);
+        return hours * 3600 + minutes * 60 + seconds;
+      }
+
+      function writeEditor(totalSeconds) {
+        const safe = clamp(Math.round(totalSeconds), 0, 359999);
+        els.inputHours.value = pad(safe / 3600);
+        els.inputMinutes.value = pad((safe % 3600) / 60);
+        els.inputSeconds.value = pad(safe % 60);
+      }
+
+      function timerSubtitle() {
+        if (timer.complete) return '倒计时完成';
+        if (timer.running) {
+          const end = new Date(timer.endAt);
+          return `${end.toLocaleTimeString('zh-CN', { timeZone: effectiveZone(), hour: '2-digit', minute: '2-digit' })} 结束`;
+        }
+        if (timer.remaining < timer.duration) return '已暂停 · 准备好再继续';
+        return '设定时长，然后开始';
+      }
+
+      function renderTimer() {
+        setDigits(timer.remaining);
+        const ratio = timer.duration > 0 ? Math.max(0, Math.min(1, timer.remaining / timer.duration)) : 0;
+        document.documentElement.style.setProperty('--progress', `${ratio * 360}deg`);
+        els.label.textContent = timer.complete ? '时间到' : timer.running ? '倒计时进行中' : '倒计时';
+        els.subtitle.textContent = timerSubtitle();
+        setStatus(timer.complete ? '已完成' : timer.running ? '正在计时' : timer.remaining < timer.duration ? '已暂停' : '等待开始');
+        els.editor.hidden = timer.running || timer.remaining < timer.duration || timer.complete;
+        els.presetRow.hidden = timer.running || timer.remaining < timer.duration || timer.complete;
+        els.controls.hidden = !(timer.running || timer.remaining < timer.duration || timer.complete);
+        els.pause.textContent = timer.complete ? '再来一次' : timer.running ? '暂停' : '继续';
+        els.instrument.classList.toggle('timer-complete', timer.complete);
+      }
+
+      function selectMode(nextMode) {
+        mode = nextMode;
+        const isClock = mode === 'clock';
+        els.clockTab.setAttribute('aria-selected', String(isClock));
+        els.timerTab.setAttribute('aria-selected', String(!isClock));
+        els.mainPanel.setAttribute('aria-labelledby', isClock ? 'clock-tab' : 'timer-tab');
+        els.clockUtility.hidden = !isClock;
+        els.timerUtility.hidden = isClock;
+        els.label.textContent = isClock ? '当前时间' : '倒计时';
+        setStatus(isClock ? '实时同步' : '等待开始');
+        if (isClock) {
+          els.instrument.classList.remove('timer-complete');
+          updateClock();
+        } else {
+          renderTimer();
+        }
+      }
+
+      function setTimezonePopover(open) {
+        els.timezonePopover.hidden = !open;
+        els.timezoneTrigger.setAttribute('aria-expanded', String(open));
+      }
+
+      function renderTimezoneOptions() {
+        const now = new Date();
+        els.timezoneOptions.querySelectorAll('[data-zone]').forEach((option) => {
+          const zone = option.dataset.zone;
+          const offset = option.querySelector('.timezone-option-offset');
+          option.setAttribute('aria-checked', String(zone === selectedZone));
+          if (zone !== 'local') offset.textContent = compactOffset(formatOffset(now, zone));
+          else offset.textContent = '自动';
+        });
+      }
+
+      function selectTimezone(zone) {
+        if (!timezoneChoices.includes(zone)) return;
+        selectedZone = zone;
+        try { localStorage.setItem('chrono-timezone', zone); } catch {}
+        renderTimezoneOptions();
+        setTimezonePopover(false);
+        if (mode === 'clock') updateClock();
+        else renderTimer();
+      }
+
+      function startTimer(totalSeconds) {
+        if (typeof totalSeconds === 'number') {
+          const safe = clamp(Math.round(totalSeconds), 1, 359999);
+          timer.duration = safe;
+          timer.remaining = safe;
+          timer.complete = false;
+          writeEditor(safe);
+        }
+        if (timer.complete) {
+          timer.remaining = timer.duration;
+          timer.complete = false;
+        }
+        if (timer.remaining <= 0) return false;
+        timer.endAt = Date.now() + timer.remaining * 1000;
+        timer.running = true;
+        selectMode('timer');
+        renderTimer();
+        return true;
+      }
+
+      function pauseTimer() {
+        if (!timer.running) return false;
+        timer.remaining = Math.max(0, (timer.endAt - Date.now()) / 1000);
+        timer.running = false;
+        renderTimer();
+        return true;
+      }
+
+      function finishTimer() {
+        timer.running = false;
+        timer.remaining = 0;
+        timer.complete = true;
+        renderTimer();
+        if ('vibrate' in navigator) navigator.vibrate([120, 70, 120]);
+        document.title = '时间到 · 刻度';
+      }
+
+      function resetTimer() {
+        timer.running = false;
+        timer.complete = false;
+        timer.remaining = timer.duration;
+        document.title = '刻度 · 时钟与倒计时';
+        writeEditor(timer.duration);
+        renderTimer();
+      }
+
+      function tick() {
+        if (mode === 'clock') updateClock();
+        if (timer.running) {
+          timer.remaining = Math.max(0, (timer.endAt - Date.now()) / 1000);
+          if (timer.remaining <= 0) finishTimer();
+          else if (mode === 'timer') renderTimer();
+        }
+      }
+
+      els.clockTab.addEventListener('click', () => selectMode('clock'));
+      els.timerTab.addEventListener('click', () => selectMode('timer'));
+      els.timezoneTrigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        setTimezonePopover(els.timezonePopover.hidden);
+      });
+      els.timezoneClose.addEventListener('click', () => setTimezonePopover(false));
+      els.timezoneOptions.addEventListener('click', (event) => {
+        const option = event.target.closest('[data-zone]');
+        if (option) selectTimezone(option.dataset.zone);
+      });
+      document.addEventListener('click', (event) => {
+        if (!els.timezonePopover.hidden && !els.timezonePopover.contains(event.target) && !els.timezoneTrigger.contains(event.target)) setTimezonePopover(false);
+      });
+      els.editor.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const duration = readEditor();
+        if (duration <= 0) {
+          els.subtitle.textContent = '请设置至少 1 秒';
+          els.inputSeconds.focus();
+          return;
+        }
+        startTimer(duration);
+      });
+
+      [els.inputHours, els.inputMinutes, els.inputSeconds].forEach((input) => {
+        input.addEventListener('change', () => {
+          const duration = readEditor();
+          timer.duration = duration;
+          timer.remaining = duration;
+          if (mode === 'timer') renderTimer();
+        });
+        input.addEventListener('focus', () => input.select());
+      });
+
+      els.presetRow.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-minutes]');
+        if (!button) return;
+        const duration = Number(button.dataset.minutes) * 60;
+        timer.duration = duration;
+        timer.remaining = duration;
+        writeEditor(duration);
+        renderTimer();
+      });
+
+      els.pause.addEventListener('click', () => {
+        if (timer.complete) startTimer(timer.duration);
+        else if (timer.running) pauseTimer();
+        else startTimer();
+      });
+      els.reset.addEventListener('click', resetTimer);
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !els.timezonePopover.hidden) {
+          setTimezonePopover(false);
+          els.timezoneTrigger.focus();
+          return;
+        }
+        if (event.code !== 'Space' || mode !== 'timer' || event.target.matches('input, button')) return;
+        event.preventDefault();
+        if (timer.complete) startTimer(timer.duration);
+        else if (timer.running) pauseTimer();
+        else if (timer.remaining < timer.duration) startTimer();
+      });
+
+      document.addEventListener('visibilitychange', tick);
+      try {
+        const savedZone = localStorage.getItem('chrono-timezone');
+        if (savedZone && timezoneChoices.includes(savedZone)) selectedZone = savedZone;
+      } catch {}
+      renderTimezoneOptions();
+      updateClock();
+      setInterval(tick, 200);
+
+      const context = document.modelContext;
+      if (context?.registerTool) {
+        const register = (tool) => Promise.resolve(context.registerTool(tool)).catch(() => {});
+        register({
+          name: 'start_countdown',
+          title: '开始倒计时',
+          description: '按指定秒数开始一个新的倒计时，并在页面中切换到倒计时视图。',
+          inputSchema: {
+            type: 'object',
+            properties: { totalSeconds: { type: 'integer', minimum: 1, maximum: 359999 } },
+            required: ['totalSeconds'], additionalProperties: false
+          },
+          annotations: { readOnlyHint: false, untrustedContentHint: false },
+          execute(input) {
+            const seconds = Number(input?.totalSeconds);
+            if (!Number.isInteger(seconds) || seconds < 1 || seconds > 359999) throw new Error('totalSeconds 必须是 1 到 359999 之间的整数');
+            startTimer(seconds);
+            return { status: 'running', totalSeconds: seconds };
+          }
+        });
+        register({
+          name: 'pause_countdown',
+          title: '暂停倒计时',
+          description: '暂停当前正在运行的倒计时。',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+          annotations: { readOnlyHint: false, untrustedContentHint: false },
+          execute() {
+            if (!pauseTimer()) throw new Error('当前没有正在运行的倒计时');
+            return { status: 'paused', remainingSeconds: Math.ceil(timer.remaining) };
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
